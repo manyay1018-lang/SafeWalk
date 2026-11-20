@@ -1,0 +1,39 @@
+
+# Python environment
+.venv/
+venv/
+
+# Python temporary files
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+
+# Generated outputs
+outputs/
+*.log
+
+# Large datasets
+datasets/raw/*
+datasets/external/*
+
+# Model files
+*.keras
+*.h5
+*.pt
+*.pth
+*.onnx
+
+# OS files
+.DS_Store
+Thumbs.db
