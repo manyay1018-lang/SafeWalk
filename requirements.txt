@@ -1,0 +1,49 @@
+
+# ==================================
+# 1. DATA ANALYSIS AND WRANGLING
+# ==================================
+numpy>=1.26,<2.0
+pandas>=2.2,<3.0
+scipy>=1.12
+matplotlib>=3.8
+seaborn>=0.13
+
+# ==================================
+# 2. APPLIED MACHINE LEARNING
+# ==================================
+scikit-learn>=1.5
+xgboost>=2.1
+
+# ==================================
+# 3. DEEP LEARNING AND COMPUTER VISION
+# ==================================
+tensorflow==2.18.1
+opencv-python>=4.9
+Pillow>=10.0
+
+# ==================================
+# 4. GEOSPATIAL ANALYSIS
+# ==================================
+geopandas>=1.0
+osmnx>=2.0
+networkx>=3.3
+shapely>=2.0
+pyproj>=3.6
+
+# ==================================
+# 5. BACKEND DEVELOPMENT
+# ==================================
+fastapi>=0.115
+uvicorn>=0.30
+sqlalchemy>=2.0
+python-dotenv>=1.0
+pydantic>=2.8
+cryptography>=42.0
+
+# ==================================
+# 6. DATA VISUALIZATION
+# ==================================
+plotly>=5.24
+
+# Real-time report streaming (existing topic: safewalk-reports)
+kafka-python>=2.0.2
