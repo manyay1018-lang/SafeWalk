@@ -7,15 +7,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 
 from backend import store
 from backend.main import (
-    Credentials, EmergencyContactInput, LoginInput, PreferenceUpdate, PrivateRecordInput,
+    Credentials, EmergencyContactInput, LoginInput, PreferenceUpdate, PrivateRecordInput, WellnessJournalInput,
     ProfileUpdate, RegistrationInput, ReportInput, SOSInput, add_emergency_contact,
-    clear_private_records, create_private_record, create_report, get_me, get_preferences,
+    clear_private_records, delete_all_wellness_journal_entries, create_wellness_journal_entry,
+    delete_wellness_journal_entry, update_wellness_journal_entry, list_wellness_journal,
+    create_private_record, create_report, admin_reports, get_me, get_preferences,
     get_report, list_emergency_contacts, list_private_records, list_reports, list_sos_events,
-    login, queue_sos, register, require_user, update_preferences, update_profile,
+    current_user, login, logout, queue_sos, register, require_user, update_preferences, update_profile,
 )
 
 
@@ -108,6 +110,82 @@ class PersistentProfilesTests(unittest.TestCase):
         clear_private_records("period",self.alice)
         self.assertNotIn("period",{row["record_type"] for row in list_private_records(user_id=self.alice)})
 
+    def test_private_wellness_journal_crud_consent_ownership_filters_and_encryption(self):
+        mood_only=create_wellness_journal_entry(WellnessJournalInput(mood="Calm",consent_confirmed=True),self.alice)
+        full=create_wellness_journal_entry(WellnessJournalInput(mood="Anxious",text="Personal note never stored as plaintext",tags=["stress","gratitude"],consent_confirmed=True),self.alice)
+        create_wellness_journal_entry(WellnessJournalInput(mood="Lonely",text="Bob's private entry",consent_confirmed=True),self.bob)
+        with store.connect() as db:
+            row=db.execute("SELECT payload_ciphertext,consent_at FROM wellness_journal_entries WHERE id=?",(full["id"],)).fetchone()
+        self.assertNotIn("Personal note never stored as plaintext",row["payload_ciphertext"])
+        self.assertNotIn("Anxious",row["payload_ciphertext"])
+        self.assertNotIn("gratitude",row["payload_ciphertext"])
+        self.assertTrue(row["consent_at"])
+        alice_entries=list_wellness_journal(user_id=self.alice)
+        self.assertEqual(len(alice_entries),2)
+        self.assertEqual(next(x for x in alice_entries if x["id"]==mood_only["id"])["text"],"")
+        self.assertEqual(list_wellness_journal(user_id=self.alice,mood="Anxious")[0]["tags"],["stress","gratitude"])
+        self.assertEqual(len(list_wellness_journal(user_id=self.bob)),1)
+        with self.assertRaises(HTTPException) as foreign_edit:
+            update_wellness_journal_entry(full["id"],WellnessJournalInput(mood="Okay",consent_confirmed=True),self.bob)
+        self.assertEqual(foreign_edit.exception.status_code,404)
+        with self.assertRaises(HTTPException) as foreign_delete:
+            delete_wellness_journal_entry(full["id"],self.bob)
+        self.assertEqual(foreign_delete.exception.status_code,404)
+        edited=update_wellness_journal_entry(full["id"],WellnessJournalInput(mood="Okay",text="Edited note",tags=["happiness"],consent_confirmed=True),self.alice)
+        self.assertEqual((edited["mood"],edited["text"],edited["tags"]),("Okay","Edited note",["happiness"]))
+        delete_wellness_journal_entry(mood_only["id"],self.alice)
+        self.assertEqual([x["id"] for x in list_wellness_journal(user_id=self.alice)],[full["id"]])
+        self.assertEqual(delete_all_wellness_journal_entries(self.alice)["count"],1)
+        self.assertEqual(list_wellness_journal(user_id=self.alice),[])
+        self.assertEqual(len(list_wellness_journal(user_id=self.bob)),1)
+
+    def test_private_wellness_journal_requires_explicit_consent_and_preserves_data_on_key_errors(self):
+        with self.assertRaises(ValueError):
+            WellnessJournalInput(mood="Calm",consent_confirmed=False)
+        with self.assertRaises(ValueError):
+            WellnessJournalInput(mood="Calm")
+        saved=create_wellness_journal_entry(WellnessJournalInput(mood="Overwhelmed",text="Keep this entry",consent_confirmed=True),self.alice)
+        with patch.dict(os.environ,{store.ENCRYPTION_ENV:"invalid-key"}):
+            with self.assertRaises(HTTPException) as create_error:
+                create_wellness_journal_entry(WellnessJournalInput(mood="Calm",consent_confirmed=True),self.alice)
+            self.assertEqual(create_error.exception.status_code,503)
+            with self.assertRaises(HTTPException) as read_error:
+                list_wellness_journal(user_id=self.alice)
+            self.assertEqual(read_error.exception.status_code,503)
+            with self.assertRaises(HTTPException) as edit_error:
+                update_wellness_journal_entry(saved["id"],WellnessJournalInput(mood="Okay",consent_confirmed=True),self.alice)
+            self.assertEqual(edit_error.exception.status_code,503)
+        self.assertEqual(list_wellness_journal(user_id=self.alice)[0]["text"],"Keep this entry")
+
+    def test_admin_report_view_does_not_include_private_journal_entries(self):
+        private_text="admin must never see this journal text"
+        create_wellness_journal_entry(WellnessJournalInput(mood="Anxious",text=private_text,consent_confirmed=True),self.alice)
+        with store.connect() as db:
+            db.execute("UPDATE user_roles SET role='admin' WHERE user_id=?",(self.bob,))
+        visible=admin_reports(user_id=self.bob)
+        self.assertNotIn(private_text,str(visible))
+
+    def test_journal_survives_logout_and_login_and_legacy_moods_migrate_without_decryption(self):
+        body=Credentials(username="journal_login_user",password="long-safe-password")
+        user_id=register(body)["user_id"]
+        entry=create_wellness_journal_entry(WellnessJournalInput(mood="Calm",text="Saved across sessions",consent_confirmed=True),user_id)
+        first_token=login(body)["access_token"]
+        self.assertEqual(current_user(authorization=f"Bearer {first_token}"),user_id)
+        logout(Response(),user_id=user_id,authorization=f"Bearer {first_token}",safewalk_session=first_token)
+        self.assertIsNone(current_user(authorization=f"Bearer {first_token}"))
+        second_token=login(body)["access_token"]
+        self.assertEqual(current_user(authorization=f"Bearer {second_token}"),user_id)
+        self.assertEqual(list_wellness_journal(user_id=user_id)[0]["text"],"Saved across sessions")
+        legacy=create_private_record(PrivateRecordInput(record_type="mood",data={"mood":"Lonely"}),self.bob)
+        with patch.dict(os.environ,{store.ENCRYPTION_ENV:"temporarily-invalid"}):
+            store.initialize()
+        with store.connect() as db:
+            migrated=db.execute("SELECT payload_ciphertext,consent_at FROM wellness_journal_entries WHERE id=?",(legacy["id"],)).fetchone()
+            source=db.execute("SELECT 1 FROM private_records WHERE id=?",(legacy["id"],)).fetchone()
+        self.assertIsNone(source)
+        self.assertIsNone(migrated["consent_at"])
+        self.assertEqual(list_wellness_journal(user_id=self.bob)[0]["mood"],"Lonely")
+
     def test_reports_hide_public_text_and_private_safety_location_is_encrypted(self):
         environmental=create_report(ReportInput(category="pothole",description="Alice phone +14155550123",latitude=12.97,longitude=77.59),self.alice)
         private=create_report(ReportInput(category="harassment",description="private incident detail",latitude=12.96,longitude=77.58,observation_kind="crime_report"),self.alice)
@@ -124,14 +202,29 @@ class PersistentProfilesTests(unittest.TestCase):
         self.assertNotIn("private incident detail",row["description_ciphertext"])
         self.assertNotIn("12.96",row["private_location_ciphertext"])
 
+    def test_report_tracking_requires_login_or_explicit_anonymous_choice(self):
+        with self.assertRaises(HTTPException) as denied:
+            create_report(ReportInput(category="pothole",latitude=12.97,longitude=77.59),None)
+        self.assertEqual(denied.exception.status_code,401)
+        anonymous=create_report(ReportInput(category="pothole",latitude=12.97,longitude=77.59,anonymous=True),None)
+        self.assertTrue(anonymous["tracking_token"])
+        tracked=get_report(anonymous["id"],tracking_token=anonymous["tracking_token"])
+        self.assertEqual(tracked["id"],anonymous["id"])
+
     def test_sos_location_is_encrypted_and_sos_history_is_owner_scoped(self):
-        result=queue_sos(SOSInput(latitude=12.97,longitude=77.59),self.alice)
+        result=queue_sos(SOSInput(latitude=12.97,longitude=77.59,share_location_consent=True),self.alice)
         self.assertEqual(list_sos_events(user_id=self.alice)[0]["latitude"],12.97)
         self.assertEqual(list_sos_events(user_id=self.bob),[])
         with store.connect() as db:
             row=db.execute("SELECT latitude,longitude,location_ciphertext FROM sos_queue WHERE id=?",(result["id"],)).fetchone()
         self.assertIsNone(row["latitude"])
         self.assertNotIn("12.97",row["location_ciphertext"])
+
+    def test_sos_location_requires_explicit_server_side_consent(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as denied:
+            queue_sos(SOSInput(latitude=12.97,longitude=77.59),self.alice)
+        self.assertEqual(denied.exception.status_code,422)
 
     def test_legacy_accounts_reports_and_sessions_survive_additive_migration(self):
         with store.connect() as db:

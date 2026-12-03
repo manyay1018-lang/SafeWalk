@@ -1,0 +1,9 @@
+# TensorFlow environment pins for CPython 3.12 on Windows.
+# NumPy 2 is intentionally excluded to avoid TensorFlow extension ABI mismatches.
+numpy==1.26.4
+tensorflow==2.18.1
+ml-dtypes==0.4.1
+keras==3.8.0
+tensorboard==2.18.0
+opencv-python==4.11.0.86
+matplotlib>=3.8,<4

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from applied_ml.condition_model import anomaly_detection, condition_score, cluster_reports
 from backend import store
 from backend.main import report_heatmap
-from backend.kafka_pipeline import process_report
+from backend.kafka_pipeline import _decode_event, process_report
 from geospatial.import_roads import features
 from geospatial.routing import _observation_cost, calculate_routes
 
@@ -76,6 +76,9 @@ class CoreTests(unittest.TestCase):
                     self.assertEqual(db.execute("SELECT sync_status FROM reports WHERE id='event-test'").fetchone()[0],"kafka_processed")
                 with self.assertRaises(ValueError):
                     process_report({"report_id":"bad","category":"x","latitude":999,"longitude":1})
+                with self.assertRaises(ValueError):
+                    process_report({"report_id":"private-stream","category":"harassment","latitude":12.97,"longitude":77.59,"observation_kind":"crime_report"})
+        self.assertIn("_decode_error", _decode_event(b"not-json"))
 
     def test_report_heatmap_aggregates_environmental_observations(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -102,6 +105,40 @@ class CoreTests(unittest.TestCase):
             self.assertGreater(route["route"]["distance_m"],0)
             self.assertLess(route["route"]["distance_m"],3000)
             self.assertIn("not labeled safe",route["route"]["assessment"])
+
+    def test_route_alternatives_and_parallel_edge_costs_match_graph(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "route-options.sqlite"
+            nodes = [(1,77.590,12.970),(2,77.591,12.970),
+                     (3,77.590,12.971),(4,77.591,12.971)]
+            edges = [
+                (1,2,"footway",100,77.590,12.970,77.591,12.970),
+                (1,2,"primary",100,77.590,12.970,77.591,12.970),
+                (2,4,"residential",100,77.591,12.970,77.591,12.971),
+                (1,3,"residential",150,77.590,12.970,77.590,12.971),
+                (3,4,"residential",150,77.590,12.971,77.591,12.971),
+            ]
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("CREATE TABLE nodes(id INTEGER PRIMARY KEY,lon REAL,lat REAL); CREATE TABLE edges(u INTEGER,v INTEGER,highway TEXT,length REAL,lon1 REAL,lat1 REAL,lon2 REAL,lat2 REAL);")
+                db.executemany("INSERT INTO nodes VALUES(?,?,?)", nodes)
+                db.executemany("INSERT INTO edges VALUES(?,?,?,?,?,?,?,?)", edges)
+                db.commit()
+            route = calculate_routes(path,(12.970,77.590),(12.971,77.591),"main_roads")
+            self.assertGreaterEqual(len(route["alternatives"]), 1)
+            self.assertNotEqual(route["route"]["coordinates"], route["alternatives"][0]["coordinates"])
+            self.assertIn("primary", route["route"]["mapped_road_class_distance_m"])
+            self.assertEqual(route["route"]["mapped_road_class_coverage"], 1.0)
+
+    def test_route_rejects_points_outside_cached_city_graph(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"local-only.sqlite"
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("CREATE TABLE nodes(id INTEGER PRIMARY KEY,lon REAL,lat REAL); CREATE TABLE edges(u INTEGER,v INTEGER,highway TEXT,length REAL,lon1 REAL,lat1 REAL,lon2 REAL,lat2 REAL);")
+                db.executemany("INSERT INTO nodes VALUES(?,?,?)",[(1,77.59,12.97),(2,77.60,12.97)])
+                db.execute("INSERT INTO edges VALUES(1,2,'residential',100,77.59,12.97,77.60,12.97)")
+                db.commit()
+            with self.assertRaisesRegex(ValueError,"outside the cached pedestrian graph coverage"):
+                calculate_routes(path,(28.6139,77.2090),(28.6140,77.2100))
 
 
 if __name__ == "__main__":

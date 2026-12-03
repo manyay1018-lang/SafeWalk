@@ -1,0 +1,37 @@
+{
+  "experiment": "pune_footpath_mnv3_improvement_20261202",
+  "benchmark_method": "one fixed validation image, model load excluded, 3 warmups, 20 timed end-to-end calls per checkpoint",
+  "device": "CPU; installed PyTorch is CPU-only",
+  "results": {
+    "mobilenet_v3_large": {
+      "checkpoint": "deep_learning/outputs/pune_footpath_mnv3_improvement_20261202/mobilenet_v3_large/best_model.pt",
+      "checkpoint_bytes": 20755133,
+      "latency_scope": "end-to-end image decode, CPU model inference, mask resize and PNG/base64 encoding",
+      "input_image": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "input_split": "validation manifest; original source folder is Train; no labels or metrics were computed",
+      "device": "cpu",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 79.55650000076275,
+      "p90_ms": 82.77730000554584,
+      "mean_ms": 80.40697000251384
+    },
+    "mobilenet_v3_small": {
+      "checkpoint": "deep_learning/outputs/pune_footpath_mnv3_improvement_20261202/mobilenet_v3_small/best_model.pt",
+      "checkpoint_bytes": 8872441,
+      "latency_scope": "end-to-end image decode, CPU model inference, mask resize and PNG/base64 encoding",
+      "input_image": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "input_split": "validation manifest; original source folder is Train; no labels or metrics were computed",
+      "device": "cpu",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 71.07510001515038,
+      "p90_ms": 73.46179999876767,
+      "mean_ms": 71.31226500059711
+    }
+  },
+  "limitations": [
+    "Latency on one image does not establish accuracy or field performance.",
+    "The checkpoints remain research-only and are not recommended for product use."
+  ]
+}

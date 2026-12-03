@@ -57,7 +57,7 @@ class PlaceSearchTests(unittest.TestCase):
         self.assertEqual(_graph_center(self.road_db), (12.9, 77.6))
         with patch.object(api, "ROAD_DB_PATH", self.road_db):
             config = api.map_config()
-        self.assertEqual(config["center"], {"latitude": 12.9, "longitude": 77.6})
+        self.assertNotIn("center", config)
         self.assertIn("tile.openstreetmap.org", config["tile_url"])
 
     def test_reverse_geocode_uses_local_facility_name_but_preserves_selected_pin(self):

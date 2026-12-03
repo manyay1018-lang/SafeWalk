@@ -1,6 +1,7 @@
 
 # Python environment
 .venv/
+.venv-tf/
 venv/
 
 # Python temporary files
@@ -80,3 +81,37 @@ datasets/external/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Internal Codex audit and development reports
+ASSISTANT_FACILITY_MAP_FIX_REPORT.md
+COMMUNITY_FEEDBACK_IMPLEMENTATION_REPORT.md
+FEATURE_TEST_RESULTS.md
+FINAL_COMPLETION_ROADMAP.md
+FRONTEND_REPAIR_REPORT.md
+KINDNESS_CORNER_IMPLEMENTATION_REPORT.md
+MANUAL_SETUP_REQUIRED.md
+MAP_AND_ROUTING_REPAIR_REPORT.md
+MY_REPORTS_IMPLEMENTATION_REPORT.md
+PROJECT_COMPLETION_AUDIT.md
+WELLNESS_CALENDAR_IMPLEMENTATION_REPORT.md
+WELLNESS_JOURNAL_IMPLEMENTATION_REPORT.md
+PRESENTATION_DEMO_GUIDE.md
+
+# Environment secrets
+.env
+
+# Large generated road database
+datasets/processed/roads.sqlite
+
+# Temporary local backup files
+*.backup
+*.stage1-backup
+*.nearby-backup
+*.address-backup
+*.facilities-backup
+
+# Large footpath image datasets - keep locally
+deep_learning/data/processed/
+deep_learning/data/raw/
+
+*.nearby-fix-backup

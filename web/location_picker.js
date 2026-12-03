@@ -10,6 +10,21 @@
     };
   }
 
+  function initialMapView(currentLocation, selection) {
+    const point = selection || (currentLocation ? {latitude: currentLocation[0], longitude: currentLocation[1]} : null);
+    if (point && point.latitude !== null && point.latitude !== undefined && point.longitude !== null && point.longitude !== undefined &&
+        Number.isFinite(Number(point.latitude)) && Number.isFinite(Number(point.longitude)) &&
+        Number(point.latitude) >= -90 && Number(point.latitude) <= 90 &&
+        Number(point.longitude) >= -180 && Number(point.longitude) <= 180) {
+      return {center: [Number(point.latitude), Number(point.longitude)], zoom: 15};
+    }
+    return {center: [20, 0], zoom: 2};
+  }
+
+  function addressLabel(address) {
+    return typeof address === 'string' && address.trim() ? address.trim() : 'Address not provided by OpenStreetMap';
+  }
+
   function mount(config) {
     const $ = id => document.getElementById(id);
     const dialog = $('location-picker');
@@ -20,7 +35,7 @@
 
     function setCaption(place) {
       $('picker-selection-name').textContent = place?.name || 'No location selected';
-      $('picker-selection-address').textContent = place?.address || 'Search or tap the map.';
+      $('picker-selection-address').textContent = place ? addressLabel(place.address) : 'Search or tap the map.';
       $('picker-confirm').disabled = !place;
     }
 
@@ -29,15 +44,18 @@
       layer.clearLayers();
       const current = config.getCurrentLocation();
       if (current) leaflet().marker(current, {icon: pinIcon('current'), keyboard: false}).bindTooltip('Current location').addTo(layer);
-      for (const key of ['start', 'destination']) {
+      for (const key of ['start', 'destination', 'nearby', 'manual']) {
         const place = config.selectedPlaces[key];
         if (place && !(selection && key === target)) {
-          leaflet().marker([place.latitude, place.longitude], {icon: pinIcon(key === 'start' ? 'start' : 'destination')})
-            .bindTooltip(key === 'start' ? 'Starting point' : 'Destination').addTo(layer);
+          const labels = {start: 'Starting point', destination: 'Destination', nearby: 'Nearby search location', manual: 'Saved manual location'};
+          const color = key === 'destination' ? 'destination' : key === 'nearby' || key === 'manual' ? 'current' : 'start';
+          leaflet().marker([place.latitude, place.longitude], {icon: pinIcon(color)})
+            .bindTooltip(labels[key]).addTo(layer);
         }
       }
       if (selection) {
-        pin = leaflet().marker([selection.latitude, selection.longitude], {icon: pinIcon(target === 'start' ? 'start' : 'destination'), draggable: true});
+        const color = target === 'start' ? 'start' : target === 'destination' ? 'destination' : 'current';
+        pin = leaflet().marker([selection.latitude, selection.longitude], {icon: pinIcon(color), draggable: true});
         pin.on('dragend', () => {
           const point = pin.getLatLng();
           stagePin(point.lat, point.lng);
@@ -59,7 +77,7 @@
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'suggestion'; button.setAttribute('role', 'option');
         const name = document.createElement('strong'); name.textContent = place.name;
-        const address = document.createElement('small'); address.textContent = place.address || place.source || '';
+        const address = document.createElement('small'); address.textContent = addressLabel(place.address);
         button.append(name, address);
         button.onclick = () => {
           $('picker-search-results').classList.add('hidden');
@@ -111,8 +129,13 @@
 
     async function open(which) {
       target = which;
-      $('picker-title').textContent = which === 'start' ? 'Choose starting point' : 'Choose destination';
-      $('picker-instructions').textContent = which === 'start' ? 'Search, use your location, or tap the map.' : 'Search or tap the map to place a destination pin.';
+      const titles = {start: 'Choose starting point', destination: 'Choose destination', nearby: 'Choose nearby search location', manual: 'Choose saved manual location'};
+      $('picker-title').textContent = titles[which] || 'Choose a location';
+      $('picker-instructions').textContent = which === 'start'
+        ? 'Search, use your location, or tap the map.'
+        : which === 'destination'
+          ? 'Search or tap the map to place a destination pin.'
+          : 'Search for a place or tap the map. No location is assumed.';
       $('picker-search-input').value = '';
       $('picker-search-results').classList.add('hidden');
       $('picker-status').textContent = 'Tap the map, drag the pin, or search for a place.';
@@ -131,19 +154,23 @@
           $('picker-status').textContent = `Map setup failed: ${error.message}. You can still search and confirm a place.`;
           return;
         }
-        let center = config.getCurrentLocation();
-        if (!center && selection) center = [selection.latitude, selection.longitude];
-        if (!center && setup.center) center = [setup.center.latitude, setup.center.longitude];
-        if (!center) throw new Error('The road map center is unavailable. Search for a place instead.');
-        map = leaflet().map('picker-map', {zoomControl: true}).setView(center, 14);
-        leaflet().tileLayer(setup.tile_url, {maxZoom: 19, attribution: setup.attribution}).addTo(map);
+        const view = initialMapView(config.getCurrentLocation(), selection);
+        map = leaflet().map('picker-map', {zoomControl: true}).setView(view.center, view.zoom);
+        const tiles = leaflet().tileLayer(setup.tile_url, {maxZoom: 19, attribution: setup.attribution}).addTo(map);
+        tiles.on('tileerror', () => {
+          $('picker-status').textContent = 'Map tiles are unavailable right now. Search and pin selection may still work.';
+        });
         layer = leaflet().layerGroup().addTo(map);
         map.on('click', event => stagePin(event.latlng.lat, event.latlng.lng));
+        window.addEventListener('resize', () => map && map.invalidateSize({pan: false}));
       }
-      const center = selection ? [selection.latitude, selection.longitude] : config.getCurrentLocation();
-      if (center) map.setView(center, 15);
+      const view = initialMapView(config.getCurrentLocation(), selection);
+      map.setView(view.center, view.zoom);
+      if (!selection && !config.getCurrentLocation()) {
+        $('picker-status').textContent = 'No current or saved location is set. Search for a place or tap the map to choose one.';
+      }
       rebuildMarkers();
-      window.setTimeout(() => map.invalidateSize(), 80);
+      window.setTimeout(() => map.invalidateSize({pan: false}), 80);
       $('picker-search-input').focus();
     }
 
@@ -188,7 +215,7 @@
     return {open, close};
   }
 
-  const api = {approximatePin, mount};
+  const api = {addressLabel, approximatePin, initialMapView, mount};
   root.SafeWalkLocationPicker = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,0 +1,171 @@
+{
+  "data_dir": "C:\\Users\\PRAVEEN\\Downloads\\SafeWalk-main\\SafeWalk-main\\deep_learning\\data",
+  "passed": false,
+  "ready_for_training": false,
+  "min_positive_per_class_per_split": 10,
+  "source_count": 2,
+  "commercial_rights": [
+    {
+      "image_license_id": "CC BY 4.0; v2 LICENSE.txt expressly covers images and associated material",
+      "annotation_license_id": "CC BY 4.0; v2 LICENSE.txt expressly covers annotations and associated material",
+      "commercial_status": "candidate_cleared",
+      "commercial_use": "yes_explicit_license_any_purpose_including_commercial",
+      "modification_annotation": "yes_CC_BY_4_0_adapt_share",
+      "ml_training": "yes_computational_use_and_adaptation_permitted",
+      "commercial_deployment": "yes_with_attribution_and_license_notice",
+      "weight_redistribution": "yes_as_adaptation_under_CC_BY_4_0_with_attribution; legal_review_recommended_for_product_release",
+      "obligations": "Credit source; link CC BY 4.0; indicate changes; no endorsement; retain notices. Model weight distribution should preserve attribution and license notice. Recommend counsel review before external commercial release; legal-screening record is not a guarantee.",
+      "rights_evidence_url": "https://zenodo.org/records/17154852/files/LICENSE.txt?download=1",
+      "legal_review_required": "no",
+      "source_id": "indian_footpath_zenodo_v2"
+    },
+    {
+      "image_license_id": "CC BY 4.0 (Zenodo record; image archive included)",
+      "annotation_license_id": "CC BY 4.0 (Zenodo record/CSV metadata; paper describes ON/OFF operational and fault labels)",
+      "commercial_status": "candidate_cleared",
+      "commercial_use": "yes_CC_BY_4_0",
+      "modification_annotation": "yes_CC_BY_4_0",
+      "ml_training": "yes",
+      "commercial_deployment": "yes_with_attribution",
+      "weight_redistribution": "yes_with_attribution_and_notice; counsel_review_recommended",
+      "obligations": "Attribution to authors and record; link CC BY 4.0; indicate changes; no endorsement; preserve license notice. Exclude precise coordinates from derived classifier manifests.",
+      "rights_evidence_url": "https://zenodo.org/records/6046759",
+      "legal_review_required": "no",
+      "source_id": "umbrella_streetlight_example"
+    }
+  ],
+  "split_counts": {
+    "train": {
+      "images": 1625,
+      "groups": 401,
+      "positive": {
+        "normal_infrastructure": 0,
+        "damaged_footpath": 390,
+        "blocked_footpath": 0,
+        "flooding": 0,
+        "broken_streetlight": 12,
+        "missing_sign": 0,
+        "damaged_road": 0
+      },
+      "negative": {
+        "normal_infrastructure": 0,
+        "damaged_footpath": 0,
+        "blocked_footpath": 0,
+        "flooding": 0,
+        "broken_streetlight": 1223,
+        "missing_sign": 0,
+        "damaged_road": 0
+      },
+      "unknown": {
+        "normal_infrastructure": 1625,
+        "damaged_footpath": 1235,
+        "blocked_footpath": 1625,
+        "flooding": 1625,
+        "broken_streetlight": 390,
+        "missing_sign": 1625,
+        "damaged_road": 1625
+      }
+    },
+    "validation": {
+      "images": 475,
+      "groups": 76,
+      "positive": {
+        "normal_infrastructure": 0,
+        "damaged_footpath": 87,
+        "blocked_footpath": 0,
+        "flooding": 0,
+        "broken_streetlight": 20,
+        "missing_sign": 0,
+        "damaged_road": 0
+      },
+      "negative": {
+        "normal_infrastructure": 0,
+        "damaged_footpath": 0,
+        "blocked_footpath": 0,
+        "flooding": 0,
+        "broken_streetlight": 368,
+        "missing_sign": 0,
+        "damaged_road": 0
+      },
+      "unknown": {
+        "normal_infrastructure": 475,
+        "damaged_footpath": 388,
+        "blocked_footpath": 475,
+        "flooding": 475,
+        "broken_streetlight": 87,
+        "missing_sign": 475,
+        "damaged_road": 475
+      }
+    },
+    "test": {
+      "images": 451,
+      "groups": 78,
+      "positive": {
+        "normal_infrastructure": 0,
+        "damaged_footpath": 88,
+        "blocked_footpath": 0,
+        "flooding": 0,
+        "broken_streetlight": 24,
+        "missing_sign": 0,
+        "damaged_road": 0
+      },
+      "negative": {
+        "normal_infrastructure": 0,
+        "damaged_footpath": 0,
+        "blocked_footpath": 0,
+        "flooding": 0,
+        "broken_streetlight": 339,
+        "missing_sign": 0,
+        "damaged_road": 0
+      },
+      "unknown": {
+        "normal_infrastructure": 451,
+        "damaged_footpath": 363,
+        "blocked_footpath": 451,
+        "flooding": 451,
+        "broken_streetlight": 88,
+        "missing_sign": 451,
+        "damaged_road": 451
+      }
+    }
+  },
+  "image_checks": {
+    "missing": 0,
+    "corrupt": 0,
+    "exact_duplicate": 0,
+    "near_duplicate": 18712,
+    "near_duplicate_reviewed_distinct": 169
+  },
+  "missing_files": [],
+  "corrupt_files": [],
+  "insufficient_classes": {
+    "normal_infrastructure": {
+      "train": 0,
+      "validation": 0,
+      "test": 0
+    },
+    "blocked_footpath": {
+      "train": 0,
+      "validation": 0,
+      "test": 0
+    },
+    "flooding": {
+      "train": 0,
+      "validation": 0,
+      "test": 0
+    },
+    "missing_sign": {
+      "train": 0,
+      "validation": 0,
+      "test": 0
+    },
+    "damaged_road": {
+      "train": 0,
+      "validation": 0,
+      "test": 0
+    }
+  },
+  "issues": [
+    "fewer than 10 known positive labels per class in each split: {'normal_infrastructure': {'train': 0, 'validation': 0, 'test': 0}, 'blocked_footpath': {'train': 0, 'validation': 0, 'test': 0}, 'flooding': {'train': 0, 'validation': 0, 'test': 0}, 'missing_sign': {'train': 0, 'validation': 0, 'test': 0}, 'damaged_road': {'train': 0, 'validation': 0, 'test': 0}}"
+  ]
+}

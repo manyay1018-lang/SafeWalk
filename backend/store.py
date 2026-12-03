@@ -13,6 +13,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 DB_PATH = Path(os.getenv("SAFEWALK_DB", "datasets/processed/safewalk.db"))
 ENCRYPTION_ENV = "SAFEWALK_ENCRYPTION_KEY"
 
@@ -67,8 +70,39 @@ def initialize() -> None:
           latitude REAL, longitude REAL, created_at TEXT NOT NULL, delivery_status TEXT NOT NULL,
           detail TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS stream_events(report_id TEXT PRIMARY KEY, processed_at TEXT NOT NULL, event_json TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS stream_dead_letters(id TEXT PRIMARY KEY, topic TEXT, partition_id INTEGER,
+          offset_id INTEGER, error TEXT NOT NULL, event_json TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS companion_profiles(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          opted_in INTEGER NOT NULL DEFAULT 0, alias TEXT NOT NULL, updated_at TEXT NOT NULL,
+          women_only_confirmed INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS companion_trips(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          destination_ciphertext TEXT NOT NULL,destination_key TEXT NOT NULL,departure_window TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,departure_window_ciphertext TEXT);
+        CREATE INDEX IF NOT EXISTS idx_companion_trip_match ON companion_trips(destination_key,status,created_at);
+        CREATE TABLE IF NOT EXISTS companion_requests(id TEXT PRIMARY KEY,trip_id TEXT NOT NULL REFERENCES companion_trips(id) ON DELETE CASCADE,
+          requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,UNIQUE(trip_id,requester_id));
+        CREATE TABLE IF NOT EXISTS companion_messages(id TEXT PRIMARY KEY,request_id TEXT NOT NULL REFERENCES companion_requests(id) ON DELETE CASCADE,
+          sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,message_ciphertext TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_companion_messages_thread ON companion_messages(request_id,created_at);
+        CREATE TABLE IF NOT EXISTS companion_blocks(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          blocked_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at TEXT NOT NULL,
+          PRIMARY KEY(user_id,blocked_user_id));
+        CREATE TABLE IF NOT EXISTS companion_moderation(id TEXT PRIMARY KEY,reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,reason TEXT NOT NULL,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open');
+        CREATE TABLE IF NOT EXISTS kindness_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,opted_in INTEGER NOT NULL DEFAULT 0,alias TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS kindness_requests(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,category TEXT NOT NULL,alias TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,expires_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_kindness_active ON kindness_requests(status,expires_at,created_at DESC);
+        CREATE TABLE IF NOT EXISTS kindness_offers(id TEXT PRIMARY KEY,request_id TEXT NOT NULL REFERENCES kindness_requests(id) ON DELETE CASCADE,helper_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(request_id,helper_id));
+        CREATE TABLE IF NOT EXISTS kindness_messages(id TEXT PRIMARY KEY,offer_id TEXT NOT NULL REFERENCES kindness_offers(id) ON DELETE CASCADE,sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,message_ciphertext TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS kindness_reports(id TEXT PRIMARY KEY,reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,reason TEXT NOT NULL,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open');
         CREATE INDEX IF NOT EXISTS idx_reports_location ON reports(latitude, longitude);
         CREATE INDEX IF NOT EXISTS idx_reports_created ON reports(created_at);
+        CREATE TABLE IF NOT EXISTS report_review_history(id INTEGER PRIMARY KEY AUTOINCREMENT,
+          report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+          admin_user_id INTEGER NOT NULL REFERENCES users(id),action TEXT NOT NULL,
+          note_ciphertext TEXT,created_at TEXT NOT NULL,reporter_visible INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_report_review_history_report ON report_review_history(report_id,id DESC);
         """)
         db.execute("INSERT OR IGNORE INTO user_roles(user_id,role) SELECT id,'user' FROM users")
         session_columns={row[1] for row in db.execute("PRAGMA table_info(sessions)")}
@@ -104,11 +138,21 @@ def _migrate_account_data(db: sqlite3.Connection) -> None:
         "reports": ("description_ciphertext TEXT", "private_location_ciphertext TEXT"),
         "ratings": ("note_ciphertext TEXT",),
         "sos_queue": ("location_ciphertext TEXT",),
+        "companion_trips": ("departure_window_ciphertext TEXT",),
+        "report_review_history": ("reporter_visible INTEGER NOT NULL DEFAULT 0",),
     }
     for table, definitions in migrations.items():
         for definition in definitions:
             column = definition.split()[0]
             _add_column(db, table, column, definition[len(column):].strip())
+    for definition in ("location_label TEXT NOT NULL DEFAULT 'Selected area'",
+                       "observations_ciphertext TEXT", "travel_context TEXT",
+                       "moderation_status TEXT NOT NULL DEFAULT 'legacy'",
+                       "moderated_at TEXT", "moderator_user_id INTEGER REFERENCES users(id)",
+                       "reviewer_notes_ciphertext TEXT"):
+        column=definition.split()[0]
+        _add_column(db,"ratings",column,definition[len(column):].strip())
+    _add_column(db, "companion_profiles", "women_only_confirmed", "INTEGER NOT NULL DEFAULT 0")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lookup ON users(email_lookup) WHERE email_lookup IS NOT NULL")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_expiry ON sessions(user_id,expires_at)")
@@ -116,6 +160,14 @@ def _migrate_account_data(db: sqlite3.Connection) -> None:
     db.execute("CREATE INDEX IF NOT EXISTS idx_sos_user_created ON sos_queue(user_id,created_at DESC)")
     db.execute("CREATE TABLE IF NOT EXISTS private_records(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,record_type TEXT NOT NULL CHECK(record_type IN ('period','symptom','mood')),payload_ciphertext TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_private_records_user_created ON private_records(user_id,created_at DESC)")
+    db.execute("CREATE TABLE IF NOT EXISTS wellness_journal_entries(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,payload_ciphertext TEXT NOT NULL,consent_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_wellness_journal_user_created ON wellness_journal_entries(user_id,created_at DESC)")
+    # Preserve existing encrypted mood check-ins and their IDs/timestamps. The
+    # ciphertext is copied as-is, so this migration does not require the key.
+    db.execute("INSERT OR IGNORE INTO wellness_journal_entries(id,user_id,payload_ciphertext,consent_at,created_at,updated_at) SELECT id,user_id,payload_ciphertext,NULL,created_at,updated_at FROM private_records WHERE record_type='mood'")
+    db.execute("DELETE FROM private_records WHERE record_type='mood' AND EXISTS(SELECT 1 FROM wellness_journal_entries j WHERE j.id=private_records.id)")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(2,'encrypted private wellness journal',?)", (now(),))
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(3,'community safety feedback',?)", (now(),))
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name,applied_at) VALUES(1,'encrypted profiles and private records',?)", (now(),))
 
 

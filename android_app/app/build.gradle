@@ -1,0 +1,32 @@
+plugins {
+    id "com.android.application"
+}
+
+def safeWalkBaseUrl = providers.gradleProperty("safewalkBaseUrl").getOrElse("http://10.0.2.2:8000/")
+
+android {
+    namespace "org.safewalk.ai"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "org.safewalk.ai"
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "String", "SAFEWALK_BASE_URL", "\"" + safeWalkBaseUrl + "\""
+        manifestPlaceholders = [allowCleartext: "false"]
+    }
+
+    buildFeatures { buildConfig true }
+
+    sourceSets {
+        main.java.srcDirs = [".."]
+        main.manifest.srcFile "../AndroidManifest.xml"
+    }
+
+    buildTypes {
+        debug { manifestPlaceholders = [allowCleartext: "true"] }
+        release { minifyEnabled false }
+    }
+}

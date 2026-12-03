@@ -1,177 +1,89 @@
 # SafeWalk AI
 
-Offline-first Bengaluru pedestrian mobility and infrastructure observation demonstrator. It combines the supplied OpenStreetMap pedestrian network with community-submitted, time-stamped environmental observations. **It does not predict crime or certify a route as safe.** The supplied sample has no validated crime or infrastructure condition labels.
+SafeWalk is an offline-first Bengaluru walking and community infrastructure demonstrator. It combines a locally cached OpenStreetMap graph with submitted environmental reports. It does not predict crime or guarantee a route is safe.
 
-## What is implemented
+## Run locally
 
-- FastAPI registration/login by username or email; registration validates full name, username, email, E.164 phone, password and confirmation. Profiles include language, travel modes, accessibility, route and location preferences.
-- Mobile-first browser client with guest use, a local conversational planner, home dashboard, place-name travel search, manual/on-demand location, reports, ratings, nearby mapped-place search and walking routes. The normal travel interface does not display or ask users to enter coordinates.
-- Deterministic assistant intent/follow-up flow that can combine a facility need with the existing route engine. It stores only short-lived intent slots and explicit coordinates; raw messages are not stored and no generative model is used.
-- Walking route options for shortest distance, larger mapped road classes, pedestrian paths, and nearby recent environmental reports. Results include an alternate when one can be found, a rough walking-time estimate, and reasons. There is no lighting or observed-footfall dataset.
-- Text complaints support manual/on-demand GPS, incident timestamps, anonymous submission with a private tracking token, duplicate warnings, owner-only private safety reports, independent environmental confirmations and admin review/verification status. Photos and voice are not supported and are not required.
-- Local SOS event with an 8-second cancel countdown and a `tel:112` action. A user may open a saved contact's SMS composer after consent; SafeWalk cannot see whether a message was sent or delivered, and the server does not contact emergency services.
-- Additive SQLite migrations preserve accounts and reports. Names, emails, phone numbers, private report text/locations, SOS locations, contacts, and health/journal payloads use Fernet encryption; database session tokens are SHA-256 digests and browser sessions use HttpOnly SameSite cookies. Admin APIs enforce roles; an operator explicitly bootstraps an account through `SAFEWALK_ADMIN_USERNAME`.
-- Admin report review, verification labels, status changes, time/category summaries, confirmation counts and complaint-density visualization. These describe submissions, not verified incidents or crime rates.
-- Device-side report/SOS retry queue if the already-open browser app loses connectivity; server-side graph and facility cache.
-- Existing Kafka producer/consumer, Spark batch aggregation, descriptive condition scoring, spatial DBSCAN/anomaly review, and TensorFlow training/inference scripts.
-- Java Android WebView source shell. No Gradle project or APK is present.
+Use Python 3.12 or another version supported by the installed requirements:
 
-Period, symptom and wellbeing records are saved per account as encrypted private journal entries. A stable `SAFEWALK_ENCRYPTION_KEY` is required for these writes and for registration with contact details. Keep a backed-up copy outside the database and source control; losing or changing it makes encrypted fields unreadable. A clinical chatbot/provider directory and companion community remain unavailable, with the community screen explaining the missing safeguards.
+    python -m venv .venv
+    .venv\Scripts\Activate.ps1
+    python -m pip install -r requirements.txt
+    Copy-Item .env.example .env
+    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
-## Setup (Windows, project root)
+Set the generated value as SAFEWALK_ENCRYPTION_KEY in the local .env file before starting, and back it up securely. Add your private owner email as SAFEWALK_ADMIN_EMAIL and a unique password of at least 12 characters as SAFEWALK_ADMIN_PASSWORD. The application provisions that account as the sole administrator at startup; public registration always creates a normal user. The encryption key is required for encrypted account contacts, private reports, private health records, SOS coordinates, and companion moderation notes. Losing the key makes those values unreadable. Do not commit .env or share the owner password.
 
-The existing `.venv` Python launcher points to a Python 3.11 installation that returns Access Denied on this machine. If a working Python 3.11.9 is available, repair/recreate the environment and install only if needed:
+Start the API from this project directory:
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
+    python -m uvicorn backend.main:app --reload
 
-The current Python 3.14 runtime starts the API and Spark. `backend/compat.py` exposes already installed pure-Python Kafka and NetworkX modules from the project venv on demand; the original venv and configuration remain untouched. TensorFlow from the Python 3.11 venv cannot be imported by Python 3.14 (`distutils` is unavailable), and there are no labelled infrastructure images or trained weights. Do not train on synthetic images or report model accuracy.
+Open http://127.0.0.1:8000. Interactive OpenAPI documentation is at /docs. Sign in to the automatically provisioned owner account with the configured email and password. Do not expose the development server publicly.
 
-Install the encryption dependency from `requirements.txt`. Generate a key once, store it in a password manager or protected deployment secret, then set the same value on every start. Never commit the key:
+The default derived road/facility cache is datasets/processed/roads.sqlite. SAFEWALK_ROAD_DB can select another graph. SAFEWALK_DB selects the account/report SQLite database. The geospatial/import_facilities.py importer refreshes derived facility records from the preserved local source.
 
-```powershell
-py -3.14 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-$env:SAFEWALK_ENCRYPTION_KEY = '<paste the generated key>'
-```
+## Main features
 
-The startup migration is additive and recorded in `schema_migrations`. If legacy plaintext sensitive fields exist and no key is configured, startup stops before serving requests so those fields are not silently left unencrypted. Existing account usernames/password hashes and report rows are retained; existing private values are encrypted in place when the key is supplied.
+- Location selection with current-device consent, saved manual coordinates, or a map/place selection. Nearby searches require an explicit point; no central-city fallback is used.
+- Facility search by category and name against a partial local OSM cache. Missing addresses are reported as unavailable, not inferred.
+- Directed walking routes with shortest, balanced, main-road, pedestrian-infrastructure and recent-report preferences. Results include distance, rough walking ETA, selected mapped road classes, alternatives where possible, and an explanation. Report data is incomplete and does not establish safety.
+- Bus/metro place discovery and walking connections. Live routes, schedules, arrivals, fares and transit itineraries are not connected.
+- Text reporting with category, time, selected location, duplicate warning, anonymous tracking, status tracking, confirmation and admin review. A report owner may optionally upload a JPG/PNG road photo under 10 MB for separate YOLO road detection and infrastructure classification; anonymous owners must provide their tracking token. The photo is discarded after inference and only the YOLO class summary is attached. Photos are optional and should never be taken during a threatening situation.
+- Community Safety Feedback for signed-in users: choose a location by search/map/current/selected start, submit a 1–5 experience rating and optional lighting, footpath, crowd, visibility, transit and travel-context observations. Feedback is encrypted where textual and awaits owner moderation before public display; users can review, edit or delete their own submissions in My Feedback. The public Home feed and Travel/Nearby maps show only approved, coarsely mapped community opinions. Comments that contain identifying contact/address patterns are rejected, map points are rounded, and feedback never changes route-risk scores or verifies an incident.
+- Local SOS queue, saved emergency contacts and a handoff to the device SMS dialer. The project server does not send or confirm emergency alerts.
+- Private encrypted period, symptom and mood records, optional session-only in-app period and symptom check-in reminders, plus non-diagnostic health and crisis resource guidance.
+- Opt-in companion travel interests matched by broad destination and departure window. Connection requests require acceptance; block/report and admin moderation are included. No live location is shared.
+- Admin report verification, status management, report-density map and latest persisted Spark analytics.
+- Kafka report consumer with validation, idempotent insertion and a dead-letter table for poison events.
+- When disconnected, environmental reports can be queued with AES-GCM encryption in the current browser tab session and submitted after reconnection. Private safety reports, images and SOS coordinates are not queued. Keep the tab open until synchronization completes; offline does not contact responders.
 
-For a local demonstration that keeps the original SQLite database intact, launch from `C:\SafeWalk` with an isolated database and an explicitly named demo administrator:
+## Trained road-damage model
 
-```powershell
-$env:SAFEWALK_DB = 'C:\SafeWalk\outputs\safewalk-demo.db'
-$env:SAFEWALK_ADMIN_USERNAME = 'safewalk-admin'
-$env:SAFEWALK_ENCRYPTION_KEY = '<paste the same protected key>'
-py -3.14 -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
+The supplied checkpoint is backend/models/safewalk_best.pt, a trained Ultralytics YOLO11n detector using 640-pixel inference and four classes: Longitudinal, Transverse, Alligator and Pothole. The backend exposes POST /api/detect for YOLO compatibility and POST /api/analyze-image for the two separate model result objects. Signed-in users can optionally attach combined image analysis to a report through POST /api/reports/{report_id}/road-image. Detection output is a review aid, not an administrator verification.
 
-Open <http://127.0.0.1:8000> and register `safewalk-admin` to create the demo administrator. API documentation is at `/docs`. The normal database remains `datasets/processed/safewalk.db`; the example uses `outputs/safewalk-demo.db`. The road cache is selected separately with `SAFEWALK_ROAD_DB`. Keep the same `SAFEWALK_DB` value in any consumer/Spark terminal.
+The separate infrastructure classifier uses a multi-label MobileNetV2 head, so one image may report more than one visible condition. Its training pipeline and separate API result are implemented, but it has not been trained because the project has no reviewed, licensed seven-class dataset. See deep_learning/README.md and deep_learning/DATASETS.md. The supplied RDD2022 test split has 9,035 empty label files, so it cannot provide held-out metrics. No infrastructure-model accuracy or personal-safety prediction is claimed. Package pins and the current Windows TensorFlow import limitation are documented in the deep-learning guide.
 
-## Import the offline road graph
+## Kafka
 
-The importer reads but does not modify the source GeoJSON and refuses to overwrite an existing graph cache.
+Configure SAFEWALK_KAFKA_BROKER and SAFEWALK_KAFKA_TOPIC in .env. Reports are stored locally before best-effort publication; private safety reports are never sent to the shared topic. Start the consumer with:
 
-```powershell
-py -3.14 -m geospatial.import_roads
-```
+    python -m backend.kafka_pipeline
 
-Expect several minutes for the full 254 MB file, depending on disk speed. The output is `datasets/processed/roads.sqlite`; that cache has already been built in the current workspace. The app can be run without this import; road preview and route endpoints then explain that the cache is unavailable. The cached graph includes the first and last coordinate of each edge. The importer refuses to overwrite an existing cache.
+Malformed events are saved as redacted dead-letter metadata before offsets are committed. Broker delivery is not guaranteed while the broker is unavailable; the local SQLite report remains.
 
-Nearby facilities can be populated from the already-present local Overpass response without network access:
+## Spark batch
 
-```powershell
-py -3.14 -m geospatial.import_facilities
-```
+Install a compatible Java runtime and the optional Python dependency:
 
-This reads the largest JSON file in `cache/` and writes facility rows to the derived road cache. The original cache and raw roads file are not modified. Current offline demo extraction produced 2,068 mapped facilities; OSM coverage and freshness vary.
+    python -m pip install -r big_data/requirements.txt
+    python -m big_data.spark_batch
 
-## Place search and destination routing
+The batch job reads only non-rejected environmental reports, exports a CSV input under outputs/, and publishes category, daily, hourly and coarse spatial aggregates to analytics tables in the selected SAFEWALK_DB. Administrators can read the latest output from /api/admin/analytics. No crime or personal-safety classification is produced. PySpark has not been installed or executed in the current workspace; use a compatible Java/Spark environment to run the batch.
 
-The travel screen searches the local facility table first through `GET /api/places/search?q=...`. Cache misses use the public [Photon OpenStreetMap geocoder](https://github.com/komoot/photon), with a one-request-per-second process throttle and a short input debounce. Set `SAFEWALK_PLACE_SEARCH_URL` and `SAFEWALK_PLACE_SEARCH_USER_AGENT` to use an operator-managed Photon-compatible service. Search results are biased to the center computed from the existing Bengaluru road graph; the user's precise current location is not sent to the geocoder. The public service asks applications to keep usage reasonable and does not guarantee availability; it supports search-as-you-type, unlike the public [Nominatim endpoint, whose policy forbids autocomplete](https://operations.osmfoundation.org/policies/nominatim/). Search text is sent to Photon only when the local cache has no match. The travel and assistant screens disclose this and link to OpenStreetMap attribution. Incident-place search uses `local_only=true` and is never sent to an online geocoder. Search result coordinates stay in application state and are sent to the existing `/api/route` endpoint only after the user selects a suggestion. Previous exact searches are cached in the current browser tab and can be cleared. This does not provide general offline geocoding; an uncached place cannot be searched offline.
+## Android
 
-The offline facility cache does not contain full street addresses for every record, so those suggestions label the missing address explicitly. External results include address components when the provider supplies them. Provider outages and no-match results are shown without inventing a place or coordinates.
+android_app/ contains a Java Gradle project scaffold with a WebView client, runtime geolocation permission handling and configurable backend URL. Follow android_app/README.md. This workspace has no Gradle, Java or Android SDK, so no APK build or device workflow has been verified.
 
-Travel offers selectable Walking, Bus, Metro and Mixed modes. Only walking is connected to a route provider. Bus, Metro and Mixed requests return actual SafeWalk walking alternatives and, when possible, mapped stops with walking connections; the API explicitly reports that live transit legs, service times and fares are unavailable. No transit itinerary is fabricated. A `geospatial.transit.TransitProvider` protocol is the integration point for a future provider.
+## Tests
 
-The Start and Destination map buttons open a Leaflet location picker with OpenStreetMap tiles, map-click selection, a draggable pin, current-location permission request, Photon reverse geocoding and confirmation/cancel controls. Reverse-geocoding failures retain the selected point with a clearly approximate pin label. Place suggestions remain usable if the map library or map configuration fails. OSM tiles are online and best-effort, with visible attribution; they are not an offline map. Follow the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/). The public Photon service can also be unavailable; see its [API documentation](https://github.com/komoot/photon/blob/master/docs/api-v1.md) and [project fair-use guidance](https://github.com/komoot/photon). The route-results preview remains the existing schematic SVG; the Leaflet map is used for location picking and is not yet drawing calculated route geometry.
+From the project root:
 
-## Kafka community report stream
+    python -m unittest discover -s tests -v
+    python -m unittest discover -s deep_learning -v
+    node --test tests/*.cjs
 
-The API writes each report to SQLite first. Kafka publication is best-effort, so a stopped broker does not lose the local report. The existing topic and broker defaults are retained. With the broker running:
-
-```powershell
-py -3.14 -m backend.kafka_pipeline
-```
-
-For a consumer demonstration, start the consumer in one terminal, then submit a report from the dashboard so the Kafka event has the expected report schema and location fields. The preserved standalone producer smoke test uses a legacy example shape and is not the full SafeWalk consumer schema. `SAFEWALK_KAFKA_BROKER` and `SAFEWALK_KAFKA_TOPIC` can override defaults; do not change them for the current local setup.
-
-## Spark, ML and image modules
-
-```powershell
-py -3.14 -m big_data.spark_batch
-py -3.14 -c "from applied_ml.condition_model import condition_score; print(condition_score([]))"
-py -3.14 -c "from applied_ml.condition_model import cluster_reports, anomaly_detection; print(cluster_reports([])); print(anomaly_detection([]))"
-py -3.14 -m deep_learning.train --data-dir deep_learning/data --model deep_learning/models/infrastructure.keras
-py -3.14 -m deep_learning.infer path\to\real-infrastructure-image.jpg
-```
-
-Spark requires the existing PySpark/Java configuration. The full inference path requires TensorFlow, a compatible model at `deep_learning/models/infrastructure.keras`, and a validated class mapping. No labeled training dataset or trained weights are supplied; without them OpenCV validates the image and reports it unclassified. No accuracy is asserted.
-
-## Tests and demonstration flow
-
-Run the unit tests from the project root:
-
-```powershell
-py -3.14 -m unittest discover -s tests -v
-node --test tests\test_travel_places.cjs
-node --test tests\test_location_picker.cjs
-node --test tests\test_auth_ui.cjs
-py -3.14 -m unittest tests.test_database_profiles -v
-```
-
-Suggested demonstration: (1) register and log in; (2) save a profile and consent-confirmed emergency contact; (3) on Travel, choose current location or search for a starting place, enter a destination name such as “Manipal Hospital”, and select the correct suggestion; (4) compare the walking route and alternative; (5) submit a report by selecting a place or current location, then save a rating; (6) start then cancel the SOS countdown, then save an SOS and show `queued_local_only`; (7) disconnect the browser while leaving the page open, submit a report, reconnect and verify its retry; (8) use the configured admin account to review report status/heatmap; (9) run Kafka consumer and Spark batch commands below.
-
-## Modules
-
-| Area | Implementation | Current limitation |
-|---|---|---|
-| Backend | `backend/main.py`, `backend/store.py` | SQLite persistence; 30-day HttpOnly SameSite session cookie; stable Fernet key must be protected and backed up; password recovery has no delivery provider |
-| Geospatial | `geospatial/import_roads.py`, `geospatial/routing.py`, `geospatial/place_search.py` | Place-name search uses local facilities first and public Photon on misses; public service may throttle or be unavailable. Routes use OSM road class and recent reports, not verified lighting, crowds or crime prediction |
-| Big data | `backend/kafka_pipeline.py`, `big_data/spark_batch.py` | Kafka is best-effort; Spark needs a working Java/Spark environment |
-| Applied ML | `applied_ml/condition_model.py` | Indicator is descriptive; not a trained predictive model; clustering is optional |
-| Deep learning | `deep_learning/train.py`, `deep_learning/infer.py` | Training/evaluation/inference scripts and metric tests exist; a real run is blocked by missing labeled images and compatible TensorFlow runtime |
-| Client | `web/index.html`, `android_app/` | Frontend scripts parse and HTTP app shell responds; browser interaction is not automated here; Android shell needs a Gradle project and SDK setup |
-
-## Feature verification status
-
-| Feature | Status after execution | Boundary |
-|---|---|---|
-| Registration, login, profile, contacts, preferences and dashboard | Isolated SQLite tests cover unique username/email, email login, profile/preferences, encrypted contact data and restart persistence; cookie session design stores only token digests in SQLite | Real-browser run for the expanded email/phone registration form is pending; password recovery has no delivery provider; loss of encryption key makes protected values unreadable |
-| Home dashboard | HTTP root and embedded JavaScript verified; Chrome session restored the authenticated home after refresh and API restart | Accessibility review remains untested |
-| Place search and location selection | Chrome verified Leaflet modal visibility, map click and pin creation, denied-location manual fallback, independent start/destination searches, confirmation into the matching fields, and route generation; HTTP checks returned map config and picker scripts | Marker drag was not conclusively browser-verified; no general offline geocoder; Photon and OSM tiles have no availability guarantee |
-| Conversational assistant | Multi-turn HTTP checks passed, including a real local walking-route response and explicit-location-consent rejection | Deterministic rules, no LLM; current location must be selected per session; no offline chat; lighting and verified transit unavailable |
-| Bengaluru route and alternative | Live API routed from selected “Cubbon Park Metro Station” to “Apollo Pharmacy” and returned 2 alternatives; walking and selectable transit-mode fallbacks returned 200 with no fake transit itinerary | Route-results preview remains schematic SVG rather than a map with route geometry; ETA is rough; no lighting/footfall data |
-| Complaints and environmental intelligence | Live HTTP checks for anonymous tracking, duplicate warnings, confirmation, admin verification, heatmap and summary; unit tests cover private visibility | Photo/voice upload and spam throttling are absent; private reports are owner/token-only and never published to Kafka; submitted reports remain unverified until review |
-| Reports, ratings, SOS and private journal | Unit tests cover report privacy, encrypted private locations/descriptions, owner-only contact/journal/SOS history and persistence across reinitialization | Photo/voice upload and spam throttling are absent; SMS composer handoff is unverified; encryption key operations/rotation require operator procedures |
-| Nearby facilities | Live API returns cached OSM records | Cache has 2068 records, mostly generic public transport; coverage is incomplete |
-| Admin RBAC and report review | Admin APIs were exercised over HTTP; ordinary accounts receive 403; environmental report status and review APIs work | Browser rendering not exercised; environment-based bootstrap; admin review is not independent official verification |
-| AI explanation | Deterministic explanation tested | Template-based; no generative AI model |
-| Kafka | Producer published an API test report to existing topic; consumer/idempotence tested earlier | One smoke event was appended; fixed group and no dead-letter queue |
-| Spark | Batch job ran with verified category/day aggregates | Windows emitted UI-resource and winutils warnings despite exit code 0 |
-| Applied ML | Score, DBSCAN and spatial anomaly candidate screen tested | Descriptive/unsupervised prototype; no labeled model or accuracy claims |
-| Deep learning | Training/inference scripts and tests exist | Blocked: no real labeled images; TensorFlow fails to import under available Python 3.14; no model/accuracy claim |
-| Android Java | Source structure inspected; build attempted | Not buildable here: no Gradle project/wrapper or Android SDK; plain `javac` lacks Android classes |
-| Offline behavior | Service worker caches the place-picker helper and app shell; previously searched suggestions are retained for the current tab | Browser offline/reconnect behavior was not exercised; new place searches require the API and, on cache misses, network access to Photon; routes require backend; no native graph package |
-| Health and wellbeing | Period, symptom and mood records use authenticated per-user SQLite rows encrypted with Fernet; input validation and record deletion are implemented | Browser flow for health record save/restore was not automated; no clinical validation, chatbot or counselor directory |
-| Companion community | Explicitly unavailable placeholder | No identity verification, moderation, report/block system or safe matching |
+The Python suite uses isolated SQLite fixtures. JavaScript tests cover helper logic and parsing, not a full browser/device end-to-end run. The Windows session's Application Control policy blocks TensorFlow's native DLL, so TensorFlow import and infrastructure-model execution are not verified here. YOLO inference, a live Kafka broker, Spark execution, Android build/device workflows and production deployment require the external runtimes described above.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  U[Browser demo / Java Android shell] --> API[FastAPI]
-  API --> DB[(SQLite local reports, users, ratings, SOS)]
-  API --> RG[(Cached Bengaluru directed road graph + facilities)]
-  RG --> RT[Dijkstra routing with OSM attributes and nearby reports]
-  API --> KP[Kafka producer]
-  KP --> KT[(safewalk-reports)]
-  KT --> KC[Validating, idempotent Kafka consumer]
-  KC --> DB
-  DB --> SP[PySpark batch aggregation]
-  DB --> ML[Condition indicator / DBSCAN prototype]
-  IMG[Local image] --> CV[OpenCV + optional TensorFlow model hook]
-```
+Browser and Android WebView clients call the FastAPI service. The service reads account/report SQLite data and the local OSM graph/facility cache, can run optional YOLO inference and a separate multi-label infrastructure classifier, publishes environmental reports to Kafka, and exposes administrator-only analytics persisted by the optional Spark batch job.
 
-## Research contribution and future scope
+See PROJECT_COMPLETION_AUDIT.md for the phased implementation record, test outputs and known limitations.
 
-The prototype demonstrates a practical architecture for integrating community observations with a city pedestrian graph, preserving observation time and uncertainty, then processing the same events through streaming and batch paths. Future work: validated and consented local image datasets; calibrated, evaluated ML with ground truth; richer road accessibility/lighting data; broader verified facility data; PostGIS; production token/session security; SMS/cellular SOS delivery with acknowledgment; Android Room/WorkManager native sync; and field usability evaluation.
+## Latest feature enhancements
 
-## Viva guide: four academic technologies
+Travel and Nearby maps use backend tile configuration, resize after navigation, show selected origin/destination pins and render route geometry returned by the graph or configured route provider. Nearby facility markers and cards can be selected as destinations. Facilities and tiles still depend on incomplete OpenStreetMap data and network availability.
 
-- **Big Data:** explain Kafka as the event ingestion layer, schema validation in the consumer, and Spark’s batch cleaning/grouping. Show a live event only if the broker is running; otherwise label the path unavailable.
-- **Applied ML:** explain the environmental report score and optional haversine DBSCAN. State that no ground-truth labels or model performance are claimed.
-- **Deep Learning:** explain OpenCV validation/preprocessing and TensorFlow inference hook. The current model is a prototype and cannot classify without compatible weights and validated labeled images.
-- **Geospatial AI:** explain the Bengaluru OSM edge graph, local cache, nearest-node snapping, Dijkstra search and road-type weighted alternative. It assesses mapped infrastructure attributes and does not provide objective personal safety or crime prediction.
+The encrypted journal includes a monthly calendar and stores a selected entry date inside the encrypted payload. Kindness Corner is optional and opt-in; requests expire after seven days, can be withdrawn, and enable private messages only after the owner accepts an offer. Report/block and owner moderation controls are provided. These are peer support tools, not emergency monitoring or professional care.
+
+Broader walking coverage falls back to the OpenStreetMap-based Valhalla pedestrian demo after the user explicitly confirms that the selected start and destination coordinates may be sent externally. A managed OSRM-compatible or Valhalla endpoint can override it with `SAFEWALK_ROUTING_URL`; set `SAFEWALK_ROUTING_PROVIDER=valhalla` for a custom Valhalla URL and use `SAFEWALK_ROUTING_API_KEY` only when that endpoint requires it. The public demo is fair-use, best-effort development coverage; production deployments should use a managed/self-hosted router and their own client identifier. See `MAP_AND_ROUTING_REPAIR_REPORT.md`, `WELLNESS_CALENDAR_IMPLEMENTATION_REPORT.md`, and `KINDNESS_CORNER_IMPLEMENTATION_REPORT.md` for actual scope and test evidence.

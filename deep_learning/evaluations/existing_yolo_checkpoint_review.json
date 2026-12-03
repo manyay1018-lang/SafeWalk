@@ -1,0 +1,48 @@
+{
+  "model": "SafeWalk YOLO11n existing checkpoint",
+  "model_file": "backend\\models\\safewalk_best.pt",
+  "model_size_bytes": 5512282,
+  "parameter_count": 2605612,
+  "class_names": {
+    "0": "Longitudinal",
+    "1": "Transverse",
+    "2": "Alligator",
+    "3": "Pothole"
+  },
+  "checkpoint_train_args": {
+    "model": "yolo11n.pt",
+    "data": "safewalk_data.yaml",
+    "epochs": 50,
+    "imgsz": 640,
+    "batch": 4,
+    "device": "0",
+    "name": "safewalk_rdd-2",
+    "split": "val"
+  },
+  "checkpoint_validation_metrics": {
+    "metrics/precision(B)": 0.5556,
+    "metrics/recall(B)": 0.47385,
+    "metrics/mAP50(B)": 0.48976,
+    "metrics/mAP50-95(B)": 0.24666,
+    "val/box_loss": 1.67832,
+    "val/cls_loss": 1.81416,
+    "val/dfl_loss": 1.4905,
+    "fitness": 0.24666
+  },
+  "validation_metric_note": "Copied from checkpoint metadata (RDD validation run); per-class precision/recall and test-set metrics are unavailable in this checkpoint.",
+  "latency_ms": {
+    "device": "CPU (installed PyTorch is CPU-only)",
+    "input": "first India_ image in local RDD test archive, imgsz=640; its annotation file is empty",
+    "warmup_runs": 3,
+    "measured_runs": 15,
+    "median": 63.63150000106543,
+    "mean": 63.788200000999495,
+    "p90": 66.5492000116501
+  },
+  "latency_note": "Latency benchmark only; no accuracy claim is based on the unlabeled test image.",
+  "environment": {
+    "python": "3.12.10",
+    "torch": "2.15.0+cpu",
+    "cuda_available": false
+  }
+}

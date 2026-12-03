@@ -13,3 +13,18 @@ test('failed reverse geocoding can retain a confirmable approximate map pin', ()
 test('invalid map points are rejected instead of converted to fake locations', () => {
   assert.throws(() => picker.approximatePin(120, 500), /invalid/i);
 });
+
+test('map opens without a location at a neutral zoom instead of a Bengaluru road-graph center', () => {
+  assert.deepEqual(picker.initialMapView(null, null), {center: [20, 0], zoom: 2});
+});
+
+test('map initial view follows the selected location when one exists', () => {
+  assert.deepEqual(picker.initialMapView(null, {latitude: 40.7, longitude: -74}), {
+    center: [40.7, -74], zoom: 15
+  });
+});
+
+test('missing addresses are reported as missing map data, not shown as another address', () => {
+  assert.equal(picker.addressLabel(''), 'Address not provided by OpenStreetMap');
+  assert.equal(picker.addressLabel('Station Road'), 'Station Road');
+});

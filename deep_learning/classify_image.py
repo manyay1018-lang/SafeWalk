@@ -1,3 +1,4 @@
+#image classification
 """Backward-compatible wrapper around the trained model inference pipeline."""
 from deep_learning.infer import infer_image
 

@@ -1,0 +1,89 @@
+{
+  "device": "CPU; installed PyTorch is CPU-only",
+  "timing_method": "single fixed validation-manifest image, 4 warmups and 20 timed model-forward calls per checkpoint",
+  "results": {
+    "deep_learning/outputs/pune_footpath_multitask/best_multitask_footpath.pt": {
+      "bytes": 9174791,
+      "parameters": 2253764,
+      "image_size": 256,
+      "latency_scope": "CPU model forward only; preprocessing, model load and postprocessing excluded",
+      "sample": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "sample_manifest_split": "validation",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 47.76424998999573,
+      "p90_ms": 57.60489997919649,
+      "mean_ms": 50.188439995690715
+    },
+    "deep_learning/outputs/pune_footpath_multitask_weighted/best_multitask_footpath.pt": {
+      "bytes": 9174983,
+      "parameters": 2253764,
+      "image_size": 256,
+      "latency_scope": "CPU model forward only; preprocessing, model load and postprocessing excluded",
+      "sample": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "sample_manifest_split": "validation",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 47.53474998869933,
+      "p90_ms": 50.50760001176968,
+      "mean_ms": 48.05983999831369
+    },
+    "deep_learning/outputs/pune_footpath_separate_v1/best_segmentation.pt": {
+      "bytes": 8874235,
+      "parameters": 2179521,
+      "image_size": 256,
+      "latency_scope": "CPU model forward only; preprocessing, model load and postprocessing excluded",
+      "sample": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "sample_manifest_split": "validation",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 48.60410001128912,
+      "p90_ms": 51.08030000701547,
+      "mean_ms": 48.904850003600586
+    },
+    "deep_learning/outputs/pune_footpath_separate_v1/best_severity.pt": {
+      "bytes": 4136947,
+      "parameters": 1001251,
+      "image_size": 256,
+      "latency_scope": "CPU model forward only; preprocessing, model load and postprocessing excluded",
+      "sample": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "sample_manifest_split": "validation",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 10.29200000630226,
+      "p90_ms": 11.073900008341298,
+      "mean_ms": 10.168439998233225
+    },
+    "deep_learning/outputs/pune_footpath_mnv3_improvement_20261202/mobilenet_v3_small/best_model.pt": {
+      "bytes": 8872441,
+      "parameters": 2179521,
+      "image_size": 256,
+      "latency_scope": "CPU model forward only; preprocessing, model load and postprocessing excluded",
+      "sample": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "sample_manifest_split": "validation",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 47.261499988962896,
+      "p90_ms": 55.55399999138899,
+      "mean_ms": 48.24467000289587
+    },
+    "deep_learning/outputs/pune_footpath_mnv3_improvement_20261202/mobilenet_v3_large/best_model.pt": {
+      "bytes": 20755133,
+      "parameters": 5132369,
+      "image_size": 256,
+      "latency_scope": "CPU model forward only; preprocessing, model load and postprocessing excluded",
+      "sample": "processed/indian_footpath_damage/Final Indian Footpath Damage Segmentation Dataset1/Train/1007.jpg",
+      "sample_manifest_split": "validation",
+      "warmup_calls_excluded": 4,
+      "measured_calls": 20,
+      "median_ms": 61.198549999971874,
+      "p90_ms": 63.447200023802,
+      "mean_ms": 60.92715999984648
+    }
+  },
+  "limitations": [
+    "Latency is not an accuracy metric and is not an end-to-end API measurement.",
+    "The validation image is used only for timing; no labels are read by this benchmark.",
+    "These models are experimental and are not approved for deployment."
+  ]
+}
